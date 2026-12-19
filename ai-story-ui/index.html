@@ -22,11 +22,11 @@
 <div id="toast"></div>
 
 <div id="sandboxHost" style="position:fixed;inset:0;pointer-events:none;z-index:1"></div>
-<iframe id="sandboxFrame" sandbox="allow-scripts"></iframe>
+
 <div class="modal" id="mGenPerm" style="z-index:70"><div class="sheet" style="padding:16px">
   <h2 id="gpTitle" style="margin:0 0 8px;font-size:18px">Разрешение на запрос к ИИ</h2>
   <div id="gpBody" class="hint" style="margin-bottom:12px"></div>
-  <label class="sw"><input type="checkbox" id="gpAlways"> Разрешить всегда (до перезапуска)</label>
+  <label class="sw"><input type="checkbox" id="gpAlways"> Разрешить всегда (до сброса разрешений)</label>  
   <div class="r" style="margin-top:12px">
     <button class="btn" id="gpAllow" style="flex:1;min-height:50px;background:#e9e7e2;color:#121212;font-weight:700">Разрешить</button>
     <button class="btn" id="gpDeny" style="min-height:50px">Больше не спрашивать</button>
@@ -168,6 +168,7 @@
     <button data-t="mods" data-scope="global">Моды</button>
     <button data-t="sandbox-perms" data-scope="global">Безопасность</button>
     <button data-t="modset" data-scope="global">Настройки модов</button>
+    <button data-t="sysmods" data-scope="global">Системные настройки модов</button>
     <button data-t="data" data-scope="session">Данные</button>
     <button data-t="sess" data-scope="session">Сессия</button>
     <button id="tabPlus" class="tabplus" data-scope="global" aria-label="Добавить мод" title="Добавить мод">+</button>
@@ -238,6 +239,10 @@
     <div id="modSetBox"></div>
   </div>
 
+  <div class="pane" id="p-sysmods">
+    <div id="sysModSetBox"></div>
+  </div>
+
   <div class="pane" id="p-sandbox-perms">
     <div id="sandboxPermsBox"></div>
   </div>
@@ -278,8 +283,6 @@
   <div class="cpane" id="cp-gen">
     <label>Шаблон запроса. Обязательный токен: {{title}}</label>
     <textarea id="gPrompt" style="min-height:110px"></textarea>
-    <div class="warn" id="gWarn">В шаблоне должен быть обязательный токен {{title}}</div>
-
     <label>Инструкция для генератора</label>
     <textarea id="gSys" style="min-height:140px"></textarea>
     <label>Entry Formatting</label>

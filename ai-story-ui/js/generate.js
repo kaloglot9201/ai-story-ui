@@ -1,21 +1,27 @@
-import { $, tok, DEF_SYS, esc, trimTail } from './utils.js';
+/**
+ * FILE: js/generate.js
+ * РОЛЬ: Логика запросов к ИИ (генерация текста, сборка контекста).
+ */
+import { $, tok, DEF_SYS, esc } from './utils.js';
 import { state } from './store.js';
-import { toast, save, runHook, emit, render, updateLast } from './app.js';
 
+// Ссылки на состояние
 const S = state.S;
-export const effCtx = () => Math.min(S.cfg.ctx, S.cfg.ctxEff || Infinity);
 
 export function handleInfo(i) {
   if(i.contextSize && i.requested && i.contextSize < i.requested) {
     if(S.cfg.ctxEff !== i.contextSize) {
       S.cfg.ctxEff = i.contextSize;
-      setTimeout(() => { toast("Не хватило видеопамяти: контекст уменьшен до " + i.contextSize); save(); }, 0);
+      import('./app.js').then(m => m.toast("Не хватило видеопамяти: контекст уменьшен до " + i.contextSize + " токенов")).catch(()=>{});      // Примечание: toast импортируем динамически, чтобы избежать циклической зависимости
+      setTimeout(() => import('./app.js').then(m => m.save()), 0);
     }
   } else if(S.cfg.ctxEff) {
     S.cfg.ctxEff = 0;
-    setTimeout(() => save(), 0);
+    setTimeout(() => import('./app.js').then(m => m.save()), 0);
   }
 }
+
+export const effCtx = () => Math.min(S.cfg.ctx, S.cfg.ctxEff || Infinity);
 
 export function buildMessages(hint, skipLast) {
   const E = skipLast ? S.entries.slice(0,-1) : S.entries;
@@ -34,43 +40,25 @@ export function buildMessages(hint, skipLast) {
   const note = (S.note||"").trim() ? "[Author's note: " + S.note.trim() + "]" : "";
   let budget = effCtx() - tok(sys) - tok(note) - tok(hint||"") - outTok - 200;
   const parts = [];
+  let firstIncluded = E.length;
   for(let i=E.length-1; i>=0; i--) {
     const t = tok(E[i].text) + 2;
     if(budget - t < 0) break;
-    budget -= t; parts.unshift(E[i].text);
+    budget -= t; parts.unshift(E[i].text); firstIncluded = i;
   }
   if(note) {
     const d = Math.min(Math.max(parseInt(S.noteDepth)||0, 0), parts.length);
     parts.splice(parts.length - d, 0, note);
   }
-  return [{role:"system", content:sys}, {role:"user", content:"Story so far:\n\n" + parts.join("\n\n") + "\n\nContinue the story." + (hint ? " The next part must follow this direction: " + hint : "")}];
-}
-
-export async function streamChat(messages, max, onPiece, signal, opt) {
-  const r = await fetch("/api/generate", { method:"POST", signal, body: JSON.stringify({
-    mode: S.cfg.mode, localModel: S.cfg.localModel, gpuLayers: S.cfg.gpuLayers, ctx: S.cfg.ctx,
-    base: S.cfg.base, key: S.cfg.key, model: S.cfg.model, messages, max_tokens: max,
-    temperature: (opt && opt.temp != null ? opt.temp : S.cfg.temp),
-    top_p: (opt && opt.top_p != null ? opt.top_p : undefined)
-  }) });
-  if(!r.ok) throw new Error("[" + r.status + "] " + await r.text());
-  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
-  while(true) {
-    const {done, value} = await rd.read(); if(done) break;
-    buf += dec.decode(value, {stream:true});
-    const lines = buf.split("\n"); buf = lines.pop();
-    for(const ln of lines) {
-      if(!ln.startsWith("data:")) continue;
-      const d = ln.slice(5).trim(); if(!d || d === "[DONE]") continue;
-      try {
-        const j = JSON.parse(d);
-        if(j.info) { handleInfo(j.info); continue; }
-        const c = j.choices && j.choices[0];
-        const p = c && ((c.delta && c.delta.content) || c.text || "");
-        if(p) onPiece(p);
-      } catch(e) {}
-    }
-  }
+  const usedEntries = E.slice(firstIncluded).map((e, idx) => ({
+    i: firstIncluded + idx,
+    t: e.t,
+    type: e.type || (e.t === "user" ? "do" : "story"),
+    text: e.text
+  }));
+  const messages = [{role:"system", content:sys},
+          {role:"user", content:"Story so far:\n\n" + parts.join("\n\n") + "\n\nContinue the story." + (hint ? " The next part must follow this direction: " + hint : "")}];
+  return { messages, usedEntries };
 }
 
 let genAbort = null;
@@ -80,13 +68,24 @@ export async function generate(opt) {
   const ac = new AbortController();
   genAbort = ac;
   const target = opt.target;
-  const messages = buildMessages(opt.hint, !!target);
-  messages[messages.length-1].content = runHook("context", messages[messages.length-1].content);
-  emit("turnStart", {});
+  const type = target ? (target.type || "story") : (opt.type || "story");
+  const { messages, usedEntries } = buildMessages(opt.hint, !!target);
+  const appModule = await import('./app.js');
+  const lastUser = [...S.entries].reverse().find(e => e.t === "user");
+  const lastUserType = lastUser ? (lastUser.type || "do") : "do";
+  const history = S.entries.map((e, i) => ({
+    i, t: e.t, type: e.type || (e.t === "user" ? "do" : "story"), text: e.text
+  }));
+  messages[messages.length-1].content = await appModule.runHook("context",
+    messages[messages.length-1].content,
+    { type: lastUserType, role: "user", history, entries: usedEntries }
+  );
+  appModule.emit("turnStart", {});
   let ai;
   if(target) ai = target;
-  else { ai = {t:"ai", text:""}; S.entries.push(ai); }
-  render(true);
+  else { ai = {t:"ai", type, text:""}; S.entries.push(ai); }
+  if (!ai.type) ai.type = type;
+  appModule.render(true);
   
   try {
     const r = await fetch("/api/generate", { method:"POST", signal:ac.signal, body: JSON.stringify({
@@ -110,7 +109,7 @@ export async function generate(opt) {
           if(j.info) { handleInfo(j.info); continue; }
           const c = j.choices && j.choices[0];
           const piece = c && ((c.delta && c.delta.content) || c.text || "");
-          if(piece) { ai.text += piece; updateLast(); }
+          if(piece) { ai.text += piece; appModule.updateLast(); }
         } catch(e) {}
       }
     }
@@ -118,7 +117,10 @@ export async function generate(opt) {
     if(e.name !== "AbortError") ai.text += "\n[Ошибка] " + e.message;
   } finally {
     state.busy = false; genAbort = null;
-    ai.text = runHook("output", trimTail(ai.text.replace(/^\s+/,"")));
+    ai.text = await appModule.runHook("output",
+      appModule.trimTail(ai.text.replace(/^\s+/,"")),
+      { type: ai.type || "story", role: "ai" }
+    );
     if(target) {
       if(!ai.text) {
         ai.variants.pop();
@@ -127,8 +129,8 @@ export async function generate(opt) {
         if(!ai.text) S.entries.pop();
       } else ai.variants[ai.vi] = ai.text;
     } else if(!ai.text) S.entries.pop();
-    render(); save();
-    emit("turnEnd", {entry:ai});
+    appModule.render(); appModule.save();
+    appModule.emit("turnEnd", {entry:ai});
   }
 }
 

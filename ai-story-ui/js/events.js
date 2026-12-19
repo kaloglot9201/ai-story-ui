@@ -1,3 +1,7 @@
+/**
+ * FILE: js/events.js
+ * РОЛЬ: Шина событий (EventBus) для модов и UI.
+ */
 export const HOOKS = {input:[], context:[], output:[]};
 export const EVENTS = {};
 export const CMDS = {};

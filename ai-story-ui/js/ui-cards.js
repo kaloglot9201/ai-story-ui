@@ -1,11 +1,18 @@
-import { $, esc, tok, clone, trimTail } from './utils.js';
+/**
+ * FILE: js/ui-cards.js
+ * РОЛЬ: Интерфейс для работы с карточками (список, редактор, генерация).
+ */
+import { $, esc, tok, clone } from './utils.js';
 import { IC } from './icons.js';
 import { state } from './store.js';
-import { effCtx, streamChat } from './generate.js';
-import { save, render } from './app.js';
+import { effCtx } from './generate.js';
+
+// Пока streamChat в app.js, импортируем его оттуда
+import { streamChat as appStreamChat, trimTail as appTrimTail, save, render } from './app.js';
 
 const S = state.S;
 let cur = -1, cardAbort = null;
+
 const TIC = {Character:"user",Location:"pin",Item:"cube",Faction:"flag",Creature:"drop",Other:"star"};
 const ico = n => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
 
@@ -74,13 +81,13 @@ export function initCardsUI() {
     try {
       const { OUT, messages } = cardMessages(c);
       c.entry = ""; $("cEntry").value = "";
-      await streamChat(messages, OUT, p => { text += p; if (cur === idx) { $("cEntry").value = text.replace(/^\s+/, "") } }, cardAbort.signal, { temp: S.gen.temp, top_p: S.gen.topP });
+      await appStreamChat(messages, OUT, p => { text += p; if (cur === idx) { $("cEntry").value = text.replace(/^\s+/, "") } }, cardAbort.signal, { temp: S.gen.temp, top_p: S.gen.topP });
       ok = true;
       $("cStatus").textContent = "Готово. Можно поправить текст вручную.";
     } catch (e) {
       $("cStatus").textContent = e.name === "AbortError" ? "Остановлено." : "Ошибка: " + e.message;
     } finally {
-      text = trimTail(text.replace(/^["\s]+|["\s]+$/g, ""));
+      text = appTrimTail(text.replace(/^["\s]+|["\s]+$/g, ""));
       if (ok && text) text = wrapFmt(text);
       if (ok && text && S.gen.log && S.cards[idx]) S.cards[idx].notes = (S.cards[idx].notes ? S.cards[idx].notes + "\n\n" : "") + "[" + new Date().toLocaleString("ru-RU") + "] Сгенерировано:\n" + text;
       if (S.cards[idx]) {

@@ -1,3 +1,7 @@
+/**
+ * FILE: js/icons.js
+ * РОЛЬ: Хранилище SVG-иконок и функция для их вставки.
+ */
 import { esc } from './utils.js';
 
 export const IC = {
@@ -19,4 +23,27 @@ export const IC = {
  plus:'<path d="M12 5v14M5 12h14"/>'
 };
 
-export const iconHtml = n => IC[n] ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+IC[n]+'</svg>' : (String(n||"").trim().startsWith("<svg") ? n : '<span style="font-size:18px">'+esc(n||"?")+'</span>');
+export const iconHtml = n => {
+  if (IC[n]) return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">'+IC[n]+'</svg>';
+  const s = String(n||"").trim();
+  if (s.startsWith("<svg")) {
+    try {
+      const doc = new DOMParser().parseFromString(s, "image/svg+xml");
+      const svg = doc.documentElement;
+      if (!svg || svg.tagName.toLowerCase() !== "svg") throw 0;
+      svg.querySelectorAll("script,foreignObject,iframe,object,embed,animate,set,use,image,link,style,audio,video,canvas").forEach(e => e.remove());
+      const walk = el => {
+        for (const a of [...el.attributes]) {
+          if (/^on/i.test(a.name)) el.removeAttribute(a.name);
+          else if (/^(href|xlink:href)$/i.test(a.name) && /^\s*(javascript|data|vbscript):/i.test(a.value)) el.removeAttribute(a.name);
+        }
+        for (const c of el.children) walk(c);
+      };
+      walk(svg);
+      return new XMLSerializer().serializeToString(svg);
+    } catch(e) {
+      return '<span style="font-size:18px">'+esc(s)+'</span>';
+    }
+  }
+  return '<span style="font-size:18px">'+esc(n||"?")+'</span>';
+};

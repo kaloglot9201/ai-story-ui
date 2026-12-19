@@ -1,4 +1,9 @@
+/**
+ * FILE: js/store.js
+ * РОЛЬ: Глобальное состояние (State) и функции сохранения.
+ */
 import { DEF_SYS } from './utils.js';
+ // пока его нет, создадим на шаге 3, но импорт нужен для будущего
 
 export const state = {
   S: {entries:[],redo:[],cards:[],sys:DEF_SYS,persona:"",note:"",noteDepth:2,
@@ -12,10 +17,10 @@ export const state = {
   busy: false,
   mode: "do",
   UNDO: [],
-  REDO: [],
-  saveT: null
+  REDO: []
 };
 
+// Функция для сохранения (перенесена из app.js)
 export function applyUi() {
   const st = document.documentElement.style;
   st.setProperty("--fs", state.S.ui.fs + "px");
@@ -33,7 +38,7 @@ export function snap() {
 }
 
 export function loadFields(d) {
-  state.S.entries = d.entries || [];
+  state.S.entries = (d.entries || []).map(e => ({...e, type: e.type || (e.t === "user" ? "do" : "story")}));
   state.S.cards = d.cards || [];
   state.S.sys = d.sys != null ? d.sys : DEF_SYS;
   state.S.persona = d.persona || "";

@@ -1,10 +1,15 @@
-import { $, esc, hue, uid, clone, DEF_SYS } from './utils.js';
-import { state, loadFields } from './store.js';
+/**
+ * FILE: js/ui-home.js
+ * РОЛЬ: Домашний экран (список сессий и сценариев).
+ */
+import { $, esc, hue, uid, clone } from './utils.js';
+import { state } from './store.js';
 import { jget, jpost, api } from './api.js';
-import { applyMods, render, renderHomeSections, emit, openMenu, flushSave } from './app.js';
+import { applyMods, render, renderHomeSections, emit } from './app.js';
 import { openEditor } from './ui-editor.js';
 
 const S = state.S;
+let CUR = state.CUR;
 let HLIST = { scenarios: [], sessions: [] };
 
 function tileHtml(x, kind) {
@@ -23,8 +28,8 @@ export async function renderHome() {
 }
 
 export async function showHome() {
-  if (state.CUR) emit("sessionClose");
-  state.CUR = null;
+  if (CUR) emit("sessionClose");
+  CUR = state.CUR = null;
   document.body.classList.add("inhome");
   $("menu").classList.remove("on"); document.body.style.overflow = "";
   await renderHome();
@@ -32,8 +37,8 @@ export async function showHome() {
   $("home").scrollTop = 0;
 }
 
-$("hSet").onclick = () => openMenu("conn");
-$("bHome").onclick = async () => { if (state.busy) return; await flushSave(); showHome(); };
+$("hSet").onclick = () => import('./app.js').then(m => m.openMenu("conn"));
+$("bHome").onclick = async () => { if (state.busy) return; await import('./app.js').then(m => m.flushSave()); showHome(); };
 
 function actSheet(title, list) {
   $("actTitle").textContent = title;
@@ -52,8 +57,8 @@ $("actClose").onclick = closeAct;
 export async function openSession(id) {
   closeAct();
   const d = await jget("/api/store/sessions/" + id);
-  state.CUR = { kind: "sessions", id, meta: { name: d.name || "Без названия", cover: d.cover || "", scenarioId: d.scenarioId || null, scenarioName: d.scenarioName || "", created: d.created || Date.now(), updated: d.updated || Date.now() } };
-  loadFields(d);
+  CUR = state.CUR = { kind: "sessions", id, meta: { name: d.name || "Без названия", cover: d.cover || "", scenarioId: d.scenarioId || null, scenarioName: d.scenarioName || "", created: d.created || Date.now(), updated: d.updated || Date.now() } };
+  import('./store.js').then(m => m.loadFields(d));
   document.body.classList.remove("inhome");
   await applyMods();
   render(true);
@@ -65,7 +70,7 @@ async function startFromScenario(scId) {
   const d = { id, name: sc ? sc.name : "Новая история", cover: sc ? sc.cover || "" : "", scenarioId: scId || null, scenarioName: sc ? sc.name : "", created: now, updated: now,
     entries: (sc && (sc.opening || "").trim()) ? [{ t: "ai", text: sc.opening.trim() }] : [],
     cards: sc ? clone(sc.cards || []) : [], mods: sc ? clone(sc.mods || []) : [], modData: sc ? clone(sc.modData || {}) : {},
-    sys: sc && sc.sys != null ? sc.sys : DEF_SYS, persona: sc ? sc.persona || "" : "", note: sc ? sc.note || "" : "", noteDepth: sc && sc.noteDepth != null ? sc.noteDepth : 2 };
+    sys: sc && sc.sys != null ? sc.sys : "You are the narrator...", persona: sc ? sc.persona || "" : "", note: sc ? sc.note || "" : "", noteDepth: sc && sc.noteDepth != null ? sc.noteDepth : 2 };
   await jpost("/api/store/sessions/" + id, d);
   await openSession(id);
 }
